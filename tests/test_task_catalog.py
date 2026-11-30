@@ -76,6 +76,56 @@ class TaskCatalogTests(unittest.TestCase):
             self.assertEqual(self.score(p,'misiones_completadas_calculadas'),60)
             self.assertEqual(self.score(p,'xp_tareas_semana'),820)
 
+    def extra(self, days=127, once=False, valid_from='2026-11-04'):
+        task=dict(id='task21',entity='input_number.luf_player1_task21_week',name='Extra',
+                  player='player1',xp=17,days=days,once=once,valid_from=valid_from)
+        self.defaults.append(task)
+        self.values[task['entity']]='0'
+        self.refresh()
+        return self.catalog[-1]
+
+    def test_new_task_only_counts_from_creation_date_and_preserves_earlier_perfect_days(self):
+        for t in self.defaults:
+            if t['player']=='player1' and not t['once']:self.values[t['entity']]='3'
+        before=self.score('player1','xp_tareas_semana')
+        added=self.extra()
+        self.assertEqual(added['days'],124)
+        self.assertEqual(added['configured_days'],127)
+        self.assertEqual(self.score('player1','misiones_previstas_calculadas'),65)
+        self.assertEqual(self.score('player1','dias_perfectos_semana'),2)
+        self.assertEqual(self.score('player1','xp_tareas_semana'),before)
+        self.values[added['entity']]='4'
+        self.assertEqual(self.score('player1','xp_tareas_semana'),before+17)
+
+    def test_creation_date_uses_players_active_week_not_wall_clock_during_weekly_close(self):
+        self.extra(valid_from='2026-11-09')
+        self.now=datetime(2026,11,9,0,5)
+        self.refresh()
+        self.assertEqual(self.catalog[-1]['days'],0,'The old week must close without the new task')
+        self.values['input_text.luf_player1_active_week']='2026-W46'
+        self.refresh()
+        self.assertEqual(self.catalog[-1]['days'],127)
+        self.values['input_text.luf_player1_active_week']='unknown'
+        self.refresh()
+        self.assertEqual(self.catalog[-1]['days'],0)
+
+    def test_new_weekly_task_has_one_chance_on_creation_sunday_then_full_weekend(self):
+        task=self.extra(days=96,once=True,valid_from='2026-11-08')
+        self.assertEqual(task['days'],64)
+        self.assertEqual(self.score('player1','misiones_previstas_calculadas'),61)
+        self.values[task['entity']]='64'
+        self.assertEqual(self.score('player1','xp_tareas_semana'),17)
+        self.values['input_text.luf_player1_active_week']='2026-W46'
+        self.refresh()
+        self.assertEqual(self.catalog[-1]['days'],96)
+
+    def test_name_only_edit_of_new_progressed_task_compares_configured_days(self):
+        task=self.extra()
+        expression=next(step['variables']['rules_changed'] for step in self.edit_steps()
+                        if 'rules_changed' in step.get('variables',{}))
+        self.assertEqual(self.render(expression,task=task,player=task['player'],xp=task['xp'],days=127,once=False),'False')
+        self.assertEqual(self.render(expression,task=task,player=task['player'],xp=task['xp'],days=31,once=False),'True')
+
     def test_every_seed_has_a_stable_entity_and_persistent_override(self):
         self.assertEqual(len(self.catalog),20)
         self.assertEqual(len({t['id'] for t in self.catalog}),20)
