@@ -80,6 +80,8 @@ class DistributionTests(unittest.TestCase):
         names = set()
         for path in PANELS.glob('*.yaml'):
             names.update(re.findall(r'([a-z_]+\.png)', path.read_text(encoding='utf-8')))
+        theme = ROOT / 'config/themes/level_up_family.yaml'
+        names.update(re.findall(r'([a-z_]+\.png)', theme.read_text(encoding='utf-8')))
         self.assertTrue({'banner.png', 'fondo_vertical.png', 'icono_nivel.png'} <= names)
         for name in names:
             path = ROOT / 'config/www/level_up_family/season_01' / name

@@ -1,0 +1,24 @@
+# Standalone dark theme. Existing themes can merge just the card-mod rules below.
+Level Up Family:
+  primary-color: "#cba6f7"
+  accent-color: "#89b4fa"
+  primary-background-color: "#1e1e2e"
+  secondary-background-color: "#181825"
+  card-background-color: "#1e1e2e"
+  primary-text-color: "#cdd6f4"
+  secondary-text-color: "#a6adc8"
+  divider-color: "rgba(205, 214, 244, 0.12)"
+  app-header-background-color: "#11111b"
+  app-header-text-color: "#cdd6f4"
+  sidebar-background-color: "#11111b"
+  sidebar-text-color: "#cdd6f4"
+  sidebar-selected-icon-color: "#cba6f7"
+  sidebar-selected-text-color: "#cba6f7"
+  card-mod-theme: Level Up Family
+  card-mod-root: |
+    hui-view-background {
+      --level-up-family-background: {% if has_value('sensor.luf_season_path') %}center / cover no-repeat fixed url("{{ states('sensor.luf_season_path') }}/fondo_vertical.png"){% else %}none{% endif %};
+    }
+    hui-view-background[style*="--level-up-family-background"] {
+      --view-background-opacity: 55% !important;
+    }

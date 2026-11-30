@@ -4,6 +4,8 @@
 
 # Installation
 
+Season changes and backgrounds now follow the active season automatically. See [Automatic seasons](SEASONS.md) for the 00:15 closing order, theme setup, and existing-installation upgrade steps. Merge the `frontend` themes include from `examples/configuration.yaml` and select **Level Up Family** in your HA profile, or merge the supplied card-mod rules into your existing theme.
+
 ## Requirements
 
 - Home Assistant with YAML packages, templates, `command_line`, and `shell_command`.
@@ -59,6 +61,8 @@ Files in `www/level_up_family/season_01` are served at `/local/level_up_family/s
 <a id="español"></a>
 
 # Instalación
+
+El cambio de temporada y el fondo siguen ahora la temporada activa. Consulta [Temporadas automáticas](SEASONS.md#español) para el orden de cierres a las 00:15, el tema y los pasos de actualización. Combina la inclusión de temas `frontend` de `examples/configuration.yaml` y selecciona **Level Up Family** en tu perfil de HA, o integra las reglas card-mod en tu tema actual.
 
 ## Requisitos
 

@@ -1,6 +1,6 @@
 # Level Up Family - Calendario de temporada (28 días naturales de HA).
 # Inicio = día 1; inicio + 27 = día 28; inicio + 28 = finalizada.
-# Solo informa: no reinicia contadores ni cambia automáticamente de temporada.
+# El cambio espera a los cierres semanales y conserva todos los contadores.
 template:
   - sensor:
       - name: "Level Up Family - Día de temporada"
@@ -65,3 +65,130 @@ template:
           {% else %}
             finalizada
           {% endif %}
+
+# Wait until every active player's final weekly close has been applied.
+# Do not set an initial value: the journal must survive HA restarts.
+input_text:
+  luf_season_transition:
+    name: Level Up Family - Transición de temporada pendiente
+    max: 255
+    icon: mdi:calendar-sync
+
+script:
+  luf_advance_season:
+    alias: Level Up Family - Avanzar temporada
+    description: Avanza ciclos de 28 días tras los cierres; conserva XP, rachas e histórico.
+    icon: mdi:calendar-arrow-right
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - condition: state
+        entity_id: input_boolean.luf_maintenance
+        state: 'off'
+      - condition: template
+        value_template: >-
+          {{ states.input_text.luf_season_transition is not none
+             and not is_state('input_text.luf_season_transition', 'unavailable')
+             and strptime(states('input_datetime.luf_season_start'), '%Y-%m-%d', none) is not none
+             and strptime(states('input_datetime.luf_season_start'), '%Y-%m-%d').weekday() == 0
+             and 1 <= states('input_number.luf_season_number') | int(0) <= 12
+             and has_value('sensor.luf_family') }}
+      - variables:
+          pending: "{{ states('input_text.luf_season_transition') | from_json({}) }}"
+          old_start: "{{ states('input_datetime.luf_season_start') }}"
+          old_number: "{{ states('input_number.luf_season_number') | int }}"
+      - if:
+          - condition: template
+            value_template: "{{ not pending }}"
+        then:
+          - variables:
+              elapsed: "{{ (now().date() - strptime(old_start, '%Y-%m-%d').date()).days }}"
+          - condition: template
+            value_template: "{{ elapsed | int >= 28 and now().strftime('%H:%M') >= '00:15' }}"
+          - variables:
+              steps: "{{ elapsed | int // 28 }}"
+          - variables:
+              next_start: "{{ (strptime(old_start, '%Y-%m-%d').date() + timedelta(days=28 * (steps | int))).isoformat() }}"
+              next_number: "{{ (((old_number | int) - 1 + (steps | int)) % 12) + 1 }}"
+          - variables:
+              required_week: "{{ (strptime(next_start, '%Y-%m-%d') - timedelta(days=1)).strftime('%G-W%V') }}"
+          - condition: template
+            value_template: >-
+              {% set players = state_attr('sensor.luf_family', 'players') | default([], true)
+                 | selectattr('active', 'eq', true) | list %}
+              {% set ready = namespace(ok=players | length > 0) %}
+              {% for p in players %}
+                {% set closed = states('input_text.luf_' ~ p.entity_prefix ~ '_last_applied_week') %}
+                {% set active = states(p.week_entity) %}
+                {% if strptime(closed ~ '-1', '%G-W%V-%u', none) is none or closed < required_week
+                   or strptime(active ~ '-1', '%G-W%V-%u', none) is none or active <= required_week
+                   or states('script.luf_' ~ p.entity_prefix ~ '_cerrar_semana') != 'off' %}
+                  {% set ready.ok = false %}
+                {% endif %}
+              {% endfor %}
+              {{ ready.ok }}
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.luf_season_transition
+            data:
+              value: "{{ dict(old_date=old_start, old_number=old_number | int, date=next_start, number=next_number | int) | to_json }}"
+      - variables:
+          transition: "{{ states('input_text.luf_season_transition') | from_json({}) }}"
+      - condition: template
+        value_template: >-
+          {{ transition is mapping and transition.date is defined and transition.number is defined
+             and transition.old_date is defined and transition.old_number is defined
+             and strptime(transition.date, '%Y-%m-%d', none) is not none
+             and 1 <= transition.number | int(0) <= 12
+             and states('input_datetime.luf_season_start') in [transition.old_date, transition.date]
+             and states('input_number.luf_season_number') | int in [transition.old_number | int, transition.number | int] }}
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.luf_season_number
+        data:
+          value: "{{ transition.number | int }}"
+      - wait_template: "{{ state_attr('sensor.luf_theme', 'season_number') | int(0) == transition.number | int }}"
+        timeout: '00:00:10'
+        continue_on_timeout: false
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.luf_current_season
+        data:
+          value: "Season {{ transition.number | int }}: {{ state_attr('sensor.luf_theme', 'season_name') }}"
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.luf_season_start
+        data:
+          date: "{{ transition.date }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.luf_season_transition
+        data:
+          value: ''
+
+automation:
+  - id: luf_season_automatic_rollover
+    alias: Level Up Family - Cambio automático de temporada
+    description: Comprueba el cambio a las 00:15, al arrancar y cada 30 minutos; espera a los cierres.
+    mode: single
+    max_exceeded: silent
+    trigger:
+      - platform: time
+        at: '00:15:00'
+      - platform: homeassistant
+        event: start
+        id: arranque
+      - platform: time_pattern
+        minutes: '/30'
+    condition:
+      - condition: template
+        value_template: >-
+          {{ is_state('sensor.luf_season_status', 'finalizada')
+             or states('input_text.luf_season_transition') not in ['', 'unknown', 'unavailable'] }}
+    action:
+      - if:
+          - condition: template
+            value_template: "{{ trigger is defined and trigger.id | default('') == 'arranque' }}"
+        then:
+          - delay: '00:00:30'
+      - action: script.luf_advance_season
