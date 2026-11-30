@@ -109,6 +109,15 @@ class TaskManager:
         if not players or state is None or state.state in ('unknown', 'unavailable'):
             raise ValueError('El catálogo todavía no está disponible.')
 
+    def snapshot(self):
+        # A YAML reload affects the whole helper domain, including unrelated
+        # household helpers with an explicit initial value. Preserve those too.
+        values = self.family.snapshot()
+        values.update({s.entity_id: s.state for domain in ('input_number', 'input_text')
+                       for s in self.hass.states.async_all(domain)
+                       if s.state not in ('unknown', 'unavailable')})
+        return values
+
     def read_pending(self):
         data = json.loads(self.pending_file.read_text(encoding='utf-8'))
         allowed = {str(self.defaults_file.relative_to(self.root)), str(self.package_file.relative_to(self.root))}
@@ -116,7 +125,7 @@ class TaskManager:
                 or {w['path'] for w in data['writes']} != allowed
                 or data.get('phase') not in ('apply', 'rollback', 'complete', 'rolled_back')
                 or not re.fullmatch(r'input_number\.luf_[a-z0-9_]+_task[0-9]+_week', data['task']['entity'])
-                or any(not re.fullmatch(r'(input_number|input_text|input_datetime|input_boolean)\.luf_[a-z0-9_]+', e)
+                or any(not re.fullmatch(r'(input_number|input_text)\.[a-z0-9_]+|(input_datetime|input_boolean)\.luf_[a-z0-9_]+', e)
                        for e in data['helpers'])):
             raise ValueError('El registro de recuperación de tareas no es válido.')
         return data
@@ -223,7 +232,7 @@ class TaskManager:
                 self.family.publish()
                 try:
                     await self.family.quiesce()
-                    helpers = self.family.snapshot()
+                    helpers = self.snapshot()
                     # Recheck disk revision after the running scripts have stopped.
                     plan = await self.hass.async_add_executor_job(self.prepare, payload, today, occupied)
                     if plan['replay']:

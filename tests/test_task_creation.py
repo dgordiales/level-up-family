@@ -22,6 +22,8 @@ class TaskCreationTests(unittest.IsolatedAsyncioTestCase):
         self.tasks = self.module.TaskManager(self.manager)
         self.manager.tasks = self.tasks
         self.defaults = json.loads(self.tasks.defaults_file.read_text(encoding='utf-8'))
+        self.states.async_set('input_number.household_temperature', 21.5)
+        self.states.async_set('input_text.household_note', 'Keep this unrelated helper too')
         self.original_file = self.tasks.defaults_file.read_bytes()
         self.original_helpers = self.manager.snapshot()
         self.original_db = self.db.read_bytes()
@@ -68,6 +70,8 @@ class TaskCreationTests(unittest.IsolatedAsyncioTestCase):
         after = json.loads(self.tasks.defaults_file.read_text(encoding='utf-8'))
         self.assertEqual(after['tasks'][:20], self.defaults['tasks'])
         self.assertEqual(self.states.get('input_boolean.luf_maintenance').state, 'off')
+        self.assertEqual(self.states.get('input_number.household_temperature').state, '21.5')
+        self.assertEqual(self.states.get('input_text.household_note').state, 'Keep this unrelated helper too')
 
     async def test_creation_appends_own_helpers_and_preserves_all_existing_progress_and_history(self):
         result = await self.request()
