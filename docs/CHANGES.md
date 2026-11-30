@@ -4,6 +4,8 @@
 
 # Cumulative changes: configurable family and seasonal reward
 
+The [automatic season update](SEASONS.md) adds guarded 28-day rollover after weekly closes and a dynamic child-dashboard background. It preserves player progress and records a pending helper transaction for retries.
+
 This document describes the update compared with `main` before family management. Existing task editing, individual rewards, and dashboard layouts remain and have been generalized for more players.
 
 ## User-facing changes
@@ -46,6 +48,8 @@ Static checks and HA adapters do not guarantee compatibility with other HA versi
 <a id="español"></a>
 
 # Cambios acumulados: familia configurable y recompensa de temporada
+
+La [actualización automática de temporadas](SEASONS.md#español) añade el cambio cada 28 días tras completar los cierres semanales y el fondo dinámico del panel infantil. Conserva el progreso y registra una transición pendiente para reintentar fallos.
 
 Este documento describe la actualización respecto a `main` anterior a la gestión de familia. La edición de tareas, los premios individuales y el diseño de los paneles ya existentes se mantienen y se adaptan a más jugadores.
 

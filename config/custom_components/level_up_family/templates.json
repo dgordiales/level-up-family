@@ -2655,14 +2655,7 @@
         "max_columns": 4,
         "title": "player1 Level Up Family",
         "path": "player1-luf",
-        "background": {
-          "opacity": 55,
-          "alignment": "center",
-          "size": "cover",
-          "repeat": "no-repeat",
-          "attachment": "fixed",
-          "image": "/local/level_up_family/season_01/fondo_vertical.png"
-        },
+        "background": "var(--level-up-family-background)",
         "sections": [
           {
             "type": "grid",
@@ -3191,7 +3184,7 @@
         "icon": "mdi:controller",
         "show_icon_and_title": true,
         "badges": [],
-        "theme": "Catppuccin Mocha"
+        "theme": "Level Up Family"
       }
     ]
   },
@@ -3344,14 +3337,7 @@
         "max_columns": 4,
         "title": "player2 Level Up Family",
         "path": "player2-luf",
-        "background": {
-          "opacity": 55,
-          "alignment": "center",
-          "size": "cover",
-          "repeat": "no-repeat",
-          "attachment": "fixed",
-          "image": "/local/level_up_family/season_01/fondo_vertical.png"
-        },
+        "background": "var(--level-up-family-background)",
         "sections": [
           {
             "type": "grid",
@@ -3880,7 +3866,7 @@
         "icon": "mdi:controller",
         "show_icon_and_title": true,
         "badges": [],
-        "theme": "Catppuccin Mocha"
+        "theme": "Level Up Family"
       }
     ]
   },

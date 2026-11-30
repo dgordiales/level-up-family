@@ -226,6 +226,7 @@ def generate(family_path, output, source=ROOT):
     # Inclusion tags are written literally; this is a fragment to merge into HA.
     (output / 'configuration.fragment.yaml').write_text(
         'homeassistant:\n  packages: !include_dir_named packages\n\n' +
+        'frontend:\n  themes: !include_dir_merge_named themes\n\n' +
         yaml.dump({'lovelace': {'dashboards': dashboards}}, Dumper=Dumper, allow_unicode=True, sort_keys=False), encoding='utf-8')
     result = {'active_players': [p['id'] for p in active], 'registered_players': len(players),
               'task_slots': len(defaults), 'output': str(output), 'live_state_modified': False}

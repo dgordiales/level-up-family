@@ -2,6 +2,9 @@
 homeassistant:
   packages: !include_dir_named packages
 
+frontend:
+  themes: !include_dir_merge_named themes
+
 lovelace:
   dashboards:
     level-up-family-player1:
@@ -34,6 +37,7 @@ lovelace:
 # Si ya gestionas recursos desde la interfaz, conserva esa configuración.
 # Añade /local/level_up_family/level-up-family-cards.js?v=2.8.1 como módulo.
 # Instala también card-mod para el estilo de las tarjetas nativas de padres.
+# Selecciona el tema Level Up Family en tu perfil para el fondo de temporada.
 # Si eliges gestionar TODOS los recursos en YAML, configura resource_mode: yaml
 # y una lista resources que incluya este módulo, button-card y tus demás recursos.
 # Ejemplo de recurso: /hacsfiles/button-card/button-card.js, tipo module.
