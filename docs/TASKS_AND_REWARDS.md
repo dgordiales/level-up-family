@@ -4,7 +4,7 @@
 
 # Tasks and rewards
 
-Open **Tasks & Rewards** in the parents' dashboard. The form edits the existing 20 tasks without changing YAML files.
+Open **Tasks & Rewards** in the parents' dashboard. Use **Nueva tarea** to add a task, or select an existing task to edit it, without editing YAML yourself.
 
 Those 20 tasks belong to the two-player example. The [family generator](FAMILY_CONFIGURATION.md) creates ten slots per registered child and adjusts the form to active players.
 
@@ -24,7 +24,13 @@ With no selected days, the task is disabled. The once-per-week option retains th
 
 Scheduled totals, XP, goals, perfect days, and weekly closes all use the same catalog. Changing days or player assignment on a task with no progress also recalculates days already closed in the current week. Reassigning keeps the task's progress identifier, so its internal name may still contain the original player's identifier.
 
-This version edits or disables existing slots: 20 in the example, plus ten for every newly added child. Family management creates those new slots with every day disabled. Creating additional slots for an existing child or physically deleting them requires a future catalog extension.
+## Adding a task
+
+Press **Nueva tarea**, enter its name, select the child, XP, days and frequency, then press **Crear tarea**. This appends a new task with its own stable identity and progress helper. The existing tasks, marks, rewards and history are retained. The example's ten tasks per child are starting values, not a task limit. With no days selected, the new task is created disabled.
+
+A new task starts counting on its creation date in Home Assistant's local timezone. Earlier days in the current week keep their results; from the next week, all configured weekdays apply. Weekly targets and budgets include the new eligible days immediately. Once-per-week tasks still count once. The date mask uses the player's active week so a weekly close cannot accidentally include a newly created task in the previous week.
+
+Creation is admin-only, checks catalog revisions, and is blocked during maintenance or a pending weekly close. It backs up helper state and SQLite, validates the generated package, reloads number/text helpers and restores existing values. Repeating the same request cannot create a duplicate. Invalid configuration rolls back the files. An interrupted reload retains a recovery journal and maintenance; retry the same form or restart HA to recover it. Do not manually remove the journal. Tasks can be disabled by clearing their days; physical deletion is not offered.
 
 ## Weekly reward
 
@@ -38,9 +44,9 @@ The dashboard retains the seasonal header, name, weekly progress, and XP, daily 
 
 ## Persistence and installation
 
-`task_defaults.json` supplies initial values only. Changes are stored in `input_text.luf_task_config_*` helpers and rewards in `input_text.luf_<player>_weekly_reward`. They have no `initial` value, so HA restores them after restarting. Include these helpers in backups; do not delete them when updating a season.
+`task_defaults.json` stores seed definitions and appended tasks (including their creation date and catalog revision). New task helpers are generated in `packages/level_up_family/lf_extra_tasks.yaml`. Back up both files. Pending recovery uses the private `level_up_family/tasks_pending.json`. Changes are stored in `input_text.luf_task_config_*` helpers and rewards in `input_text.luf_<player>_weekly_reward`. They have no `initial` value, so HA restores them after restarting. Include these helpers in backups; do not delete them when updating a season.
 
-The task package is `lf_tasks.yaml`. The JavaScript resource `/local/level_up_family/level-up-family-cards.js?v=2.8.1` must be registered as a **module**. This file registers administration, mission, reward, and family cards. button-card remains in use for the rest of the design. Family management uses `custom_components/level_up_family`; see [Family Configuration](FAMILY_CONFIGURATION.md).
+For an existing installation, update the integration to 0.8.0, `lf_tasks.yaml` and the module together; preserve your mappings, overrides, defaults and additional task package. Validate HA configuration and restart once to register `level_up_family.create_task`, then refresh the browser. Later task additions do not restart HA. The task package is `lf_tasks.yaml`. The JavaScript resource `/local/level_up_family/level-up-family-cards.js?v=2.9.0` must be registered as a **module**. This file registers administration, mission, reward, and family cards. button-card remains in use for the rest of the design. Family management uses `custom_components/level_up_family`; see [Family Configuration](FAMILY_CONFIGURATION.md).
 
 Control and History share dark-blue backgrounds, rounded corners, and seasonal accents with Tasks & Rewards. Native cards retain their controls and confirmations and are styled with card-mod; metrics and tables use button-card styles. Style changes require only a dashboard reload.
 
@@ -52,7 +58,7 @@ Administration is displayed in the parents' dashboard, and its form appears only
 
 # Tareas y premios
 
-En el panel de padres, abre **Tareas y premios**. El formulario edita las 20 tareas actuales sin cambiar archivos YAML.
+En el panel de padres, abre **Tareas y premios**. Pulsa **Nueva tarea** para añadir una tarea, o selecciona una existente para editarla, sin modificar YAML a mano.
 
 Esas 20 tareas corresponden al ejemplo de dos jugadores. El [generador familiar](FAMILY_CONFIGURATION.md) prepara diez espacios por hijo registrado y ajusta el formulario a los jugadores activos.
 
@@ -72,7 +78,13 @@ Sin días seleccionados, la tarea queda desactivada. La opción de una vez por s
 
 Los totales previstos, XP, objetivos, días perfectos y cierres semanales se calculan desde el mismo catálogo. Al cambiar días o asignación de una tarea sin progreso se recalculan también los días ya cerrados de la semana actual. La reasignación conserva el identificador de progreso de la tarea; su nombre interno puede seguir conteniendo el jugador original.
 
-Esta versión edita o desactiva los espacios existentes: 20 en el ejemplo y diez más por cada alta de un hijo. Las altas desde Familia los crean con todos los días desactivados. Crear espacios adicionales para un jugador existente y eliminarlos físicamente queda para una ampliación del catálogo.
+## Añadir una tarea
+
+Pulsa **Nueva tarea**, escribe el nombre, elige hijo, XP, días y frecuencia y pulsa **Crear tarea**. Se añade una tarea con identidad y progreso propios. Se conservan las tareas actuales, sus marcas, premios e histórico. Las diez tareas por hijo del ejemplo son valores de partida, no un límite. Si no seleccionas días, la nueva tarea se crea desactivada.
+
+La tarea empieza a contar desde el día del alta, según la hora local de Home Assistant. Los días anteriores de esa semana conservan sus resultados; desde la semana siguiente se aplican todos los días configurados. Los objetivos y presupuestos semanales incorporan los nuevos días válidos inmediatamente. Las tareas de una vez por semana siguen contando una sola vez. La máscara usa la semana activa del jugador para no incluir tareas nuevas al cerrar la semana anterior.
+
+El alta requiere un administrador, comprueba la revisión del catálogo y se bloquea durante mantenimiento o cierres semanales pendientes. Crea una copia de helpers y SQLite, valida el paquete generado, recarga los helpers numéricos y de texto y restaura los valores anteriores. Reintentar la misma petición no duplica la tarea. Una configuración inválida restaura los archivos. Si se interrumpe una recarga, se conserva un registro de recuperación y el mantenimiento: reintenta desde el mismo formulario o reinicia HA para recuperarlo. No borres ese registro a mano. Para desactivar una tarea, desmarca sus días; no se ofrece borrado físico.
 
 ## Recompensa semanal
 
@@ -86,9 +98,9 @@ Conserva la cabecera de temporada, el nombre y progreso semanal y las métricas 
 
 ## Persistencia e instalación
 
-`task_defaults.json` contiene solo los valores iniciales. Los cambios se guardan en los helpers `input_text.luf_task_config_*`; los premios, en `input_text.luf_<jugador>_weekly_reward`. No tienen `initial`, por lo que Home Assistant restaura sus valores al reiniciarse. Incluye estos helpers en las copias de seguridad y no los borres para actualizar una temporada.
+`task_defaults.json` guarda las definiciones de partida y las tareas añadidas, con su fecha de alta y la revisión del catálogo. Los helpers nuevos se generan en `packages/level_up_family/lf_extra_tasks.yaml`. Incluye ambos archivos en las copias de seguridad. La recuperación pendiente usa el archivo privado `level_up_family/tasks_pending.json`. Los cambios se guardan en los helpers `input_text.luf_task_config_*`; los premios, en `input_text.luf_<jugador>_weekly_reward`. No tienen `initial`, por lo que Home Assistant restaura sus valores al reiniciarse. Incluye estos helpers en las copias de seguridad y no los borres para actualizar una temporada.
 
-El paquete de tareas es `lf_tasks.yaml` y el recurso JavaScript es `/local/level_up_family/level-up-family-cards.js?v=2.8.1` (tipo **módulo**). El mismo archivo registra las tarjetas de administración, misiones, recompensa y familia. Se conserva button-card para el resto del diseño. La gestión de hijos utiliza la integración local `custom_components/level_up_family`; consulta [Familia](FAMILY_CONFIGURATION.md).
+En instalaciones existentes, actualiza juntos la integración a 0.8.0, `lf_tasks.yaml` y el módulo, conservando tus correspondencias, ajustes, catálogo y paquete de tareas adicionales. Valida la configuración y reinicia una vez para registrar `level_up_family.create_task`; después recarga el navegador. Las altas posteriores no reinician HA. El paquete de tareas es `lf_tasks.yaml` y el recurso JavaScript es `/local/level_up_family/level-up-family-cards.js?v=2.9.0` (tipo **módulo**). El mismo archivo registra las tarjetas de administración, misiones, recompensa y familia. Se conserva button-card para el resto del diseño. La gestión de hijos utiliza la integración local `custom_components/level_up_family`; consulta [Familia](FAMILY_CONFIGURATION.md).
 
 Las pestañas de Control e Histórico comparten con Tareas y premios los fondos azul oscuro, bordes redondeados y acentos de temporada. Las tarjetas nativas conservan sus controles y confirmaciones y se estilizan con card-mod; las métricas y tablas usan los estilos de button-card. Cambiar estos estilos solo requiere recargar el panel.
 

@@ -88,25 +88,34 @@ command_line:
     value_template: '{{ value_json.tasks | length }}'
     json_attributes:
     - tasks
+    - revision
 template:
 - sensor:
   - name: Luf task catalog
     unique_id: luf_task_catalog
     default_entity_id: sensor.luf_task_catalog
     availability: "{% set defaults = state_attr('sensor.luf_task_defaults', 'tasks') %} {% set ns = namespace(ok=defaults\
-      \ is not none and defaults | length > 0) %} {% for task in defaults | default([], true) %}\n  {% if not has_value(task.entity)\
-      \ %}{% set ns.ok = false %}{% endif %}\n{% endfor %} {{ ns.ok }}"
+      \ is not none and defaults | length > 0) %} {% for task in defaults | default([], true) %}\n  {% if not\
+      \ has_value(task.entity) %}{% set ns.ok = false %}{% endif %}\n{% endfor %} {{ ns.ok }}"
     state: '{{ state_attr(''sensor.luf_task_defaults'', ''tasks'') | default([], true) | length }}'
     attributes:
-      tasks: "{% set ns = namespace(tasks=[]) %} {% for base in state_attr('sensor.luf_task_defaults', 'tasks')\
-        \ | default([], true) %}\n  {% set config_entity = 'input_text.luf_task_config_' ~ base.id %}\n  {% set\
-        \ raw = states(config_entity) %}\n  {% set raw = '' if raw in ['unknown','unavailable',''] else raw %}\n\
-        \  {% set config = raw | from_json({}) %}\n  {% set config = config if config is mapping else {} %}\n  {%\
-        \ set task = dict(base,\n      name=config.get('name',base.name), player=config.get('player',base.player),\n\
-        \      xp=config.get('xp',base.xp) | int, days=config.get('days',base.days) | int,\n      once=config.get('once',base.once),\
-        \ progress=states(base.entity) | int(-1),\n      config_entity=config_entity, revision=raw) %}\n  {% if\
-        \ task.player in (state_attr('sensor.luf_family','active_ids') | default([], true)) %}{% set ns.tasks\
-        \ = ns.tasks + [task] %}{% endif %}\n{% endfor %} {{ ns.tasks }}"
+      tasks: "{% set ns = namespace(tasks=[]) %}\n{% for base in state_attr('sensor.luf_task_defaults', 'tasks')\
+        \ | default([], true) %}\n  {% set config_entity = 'input_text.luf_task_config_' ~ base.id %}\n  {%\
+        \ set raw = states(config_entity) %}\n  {% set raw = '' if raw in ['unknown','unavailable',''] else\
+        \ raw %}\n  {% set config = raw | from_json({}) %}\n  {% set config = config if config is mapping else\
+        \ {} %}\n  {% set player = config.get('player',base.player) %}\n  {% set configured_days = config.get('days',base.days)\
+        \ | int %}\n  {% set effective = namespace(days=configured_days) %}\n  {% if base.get('valid_from')\
+        \ %}\n    {% set member = (state_attr('sensor.luf_family','players') | default([], true) | selectattr('id','eq',player)\
+        \ | list | first) | default({}) %}\n    {% set week_start = strptime(states(member.get('week_entity',''))\
+        \ ~ '-1', '%G-W%V-%u', none) %}\n    {% set effective.days = 0 %}\n    {% if week_start is not none\
+        \ %}\n      {% for i in range(7) %}\n        {% set bit = 2 ** i %}\n        {% if (configured_days\
+        \ | bitwise_and(bit)) != 0 and (week_start + timedelta(days=i)).date().isoformat() >= base.valid_from\
+        \ %}\n          {% set effective.days = effective.days + bit %}\n        {% endif %}\n      {% endfor\
+        \ %}\n    {% endif %}\n  {% endif %}\n  {% set task = dict(base, name=config.get('name',base.name),\
+        \ player=player,\n      xp=config.get('xp',base.xp) | int, days=effective.days, configured_days=configured_days,\n\
+        \      once=config.get('once',base.once), progress=states(base.entity) | int(-1),\n      config_entity=config_entity,\
+        \ revision=raw) %}\n  {% if task.player in (state_attr('sensor.luf_family','active_ids') | default([],\
+        \ true)) %}\n    {% set ns.tasks = ns.tasks + [task] %}\n  {% endif %}\n{% endfor %} {{ ns.tasks }}"
 script:
   luf_task_mutate:
     alias: Level Up Family - Actualizar tarea
@@ -154,8 +163,8 @@ script:
         player: '{{ player | default('''') }}'
         fecha: '{{ fecha | default('''') }}'
         expected: '{{ expected | default(''__missing__'') }}'
-        candidates: "{% set tasks = state_attr('sensor.luf_task_catalog','tasks') | default([], true) %} {{ tasks\
-          \ | selectattr('id','eq',task_id) | list if operation == 'edit'\n   else tasks | selectattr('entity','eq',entity)\
+        candidates: "{% set tasks = state_attr('sensor.luf_task_catalog','tasks') | default([], true) %} {{\
+          \ tasks | selectattr('id','eq',task_id) | list if operation == 'edit'\n   else tasks | selectattr('entity','eq',entity)\
           \ | list }}"
         task: '{{ candidates | first if candidates | length == 1 else {} }}'
     - choose:
@@ -197,8 +206,8 @@ script:
         - if:
           - condition: template
             value_template: '{% set ns = namespace(ready=true) %}{% for p in state_attr(''sensor.luf_family'',''players'')
-              | default([], true) %}{% if p.active and states(p.week_entity) != now().strftime(''%G-W%V'') %}{%
-              set ns.ready=false %}{% endif %}{% endfor %}{{ not task or not ns.ready }}'
+              | default([], true) %}{% if p.active and states(p.week_entity) != now().strftime(''%G-W%V'')
+              %}{% set ns.ready=false %}{% endif %}{% endfor %}{{ not task or not ns.ready }}'
           then:
           - variables:
               reply:
@@ -208,11 +217,11 @@ script:
             response_variable: reply
         - if:
           - condition: template
-            value_template: "{{ name is not defined or name is not string or name | trim | length < 1 or name |\
-              \ trim | length > 80\n   or player not in (state_attr('sensor.luf_family','active_ids') | default([],\
-              \ true))\n   or xp is not defined or xp is not number or xp is boolean or xp != xp | int or not 0\
-              \ <= xp <= 100\n   or days is not defined or days is not number or days is boolean or days != days\
-              \ | int or not 0 <= days <= 127\n   or once is not defined or once is not boolean }}"
+            value_template: "{{ name is not defined or name is not string or name | trim | length < 1 or name\
+              \ | trim | length > 80\n   or player not in (state_attr('sensor.luf_family','active_ids') | default([],\
+              \ true))\n   or xp is not defined or xp is not number or xp is boolean or xp != xp | int or not\
+              \ 0 <= xp <= 100\n   or days is not defined or days is not number or days is boolean or days\
+              \ != days | int or not 0 <= days <= 127\n   or once is not defined or once is not boolean }}"
           then:
           - variables:
               reply:
@@ -223,8 +232,8 @@ script:
         - variables:
             raw: '{{ states(task.config_entity) }}'
             revision: '{{ '''' if raw in [''unknown'',''unavailable'',''''] else raw }}'
-            rules_changed: '{{ player != task.player or xp != task.xp or days != task.days or once != task.once
-              }}'
+            rules_changed: '{{ player != task.player or xp != task.xp or days != task.get(''configured_days'',task.days)
+              or once != task.once }}'
             config: '{{ dict(name=name | trim, player=player, xp=xp | int, days=days | int, once=once) | to_json(ensure_ascii=False)
               }}'
         - if:
@@ -239,15 +248,16 @@ script:
             response_variable: reply
         - if:
           - condition: template
-            value_template: '{{ not has_value(task.entity) or (rules_changed and states(task.entity) | int(-1) !=
-              0) }}'
+            value_template: '{{ not has_value(task.entity) or (rules_changed and states(task.entity) | int(-1)
+              != 0) }}'
           then:
           - variables:
               reply:
                 ok: false
-                error: La tarea ya tiene progreso esta semana. Puedes cambiar su nombre, pero no sus XP, días o
-                  jugador.
-          - stop: La tarea ya tiene progreso esta semana. Puedes cambiar su nombre, pero no sus XP, días o jugador.
+                error: La tarea ya tiene progreso esta semana. Puedes cambiar su nombre, pero no sus XP, días
+                  o jugador.
+          - stop: La tarea ya tiene progreso esta semana. Puedes cambiar su nombre, pero no sus XP, días o
+              jugador.
             response_variable: reply
         - if:
           - condition: template
@@ -290,9 +300,9 @@ script:
         - if:
           - condition: template
             value_template: '{% set ns = namespace(ready=true) %}{% for p in state_attr(''sensor.luf_family'',''players'')
-              | default([], true) %}{% if p.active and states(p.week_entity) != now().strftime(''%G-W%V'') %}{%
-              set ns.ready=false %}{% endif %}{% endfor %}{{ not task or (player != '''' and player != task.player)
-              or not ns.ready }}'
+              | default([], true) %}{% if p.active and states(p.week_entity) != now().strftime(''%G-W%V'')
+              %}{% set ns.ready=false %}{% endif %}{% endfor %}{{ not task or (player != '''' and player !=
+              task.player) or not ns.ready }}'
           then:
           - variables:
               reply:
@@ -305,16 +315,17 @@ script:
             start: '{{ states(''input_datetime.luf_season_start'') }}'
         - if:
           - condition: template
-            value_template: "{{ not valid_date or fecha != strptime(fecha, '%Y-%m-%d').date().isoformat()\n   or\
-              \ strptime(fecha, '%Y-%m-%d').strftime('%G-W%V') != now().strftime('%G-W%V')\n   or fecha > now().date().isoformat()\n\
-              \   or start in ['unknown','unavailable',''] or fecha < start }}"
+            value_template: "{{ not valid_date or fecha != strptime(fecha, '%Y-%m-%d').date().isoformat()\n\
+              \   or strptime(fecha, '%Y-%m-%d').strftime('%G-W%V') != now().strftime('%G-W%V')\n   or fecha\
+              \ > now().date().isoformat()\n   or start in ['unknown','unavailable',''] or fecha < start }}"
           then:
           - variables:
               reply:
                 ok: false
-                error: Solo se pueden cambiar misiones desde el inicio de temporada hasta hoy, dentro de la semana
-                  activa.
-          - stop: Solo se pueden cambiar misiones desde el inicio de temporada hasta hoy, dentro de la semana activa.
+                error: Solo se pueden cambiar misiones desde el inicio de temporada hasta hoy, dentro de la
+                  semana activa.
+          - stop: Solo se pueden cambiar misiones desde el inicio de temporada hasta hoy, dentro de la semana
+              activa.
             response_variable: reply
         - variables:
             bit: '{{ 2 ** strptime(fecha, ''%Y-%m-%d'').weekday() }}'
@@ -332,8 +343,8 @@ script:
         - variables:
             done: '{{ (raw | bitwise_and(task.days if task.once else bit)) > 0 }}'
             remove: '{{ operation == ''unmark'' or (operation == ''toggle'' and done) }}'
-            new_mask: '{% if remove %}{{ raw - (raw | bitwise_and(task.days if task.once else bit)) }} {% elif task.once
-              and done %}{{ raw }} {% else %}{{ raw | bitwise_or(bit) }}{% endif %}'
+            new_mask: '{% if remove %}{{ raw - (raw | bitwise_and(task.days if task.once else bit)) }} {% elif
+              task.once and done %}{{ raw }} {% else %}{{ raw | bitwise_or(bit) }}{% endif %}'
         - action: input_number.set_value
           target:
             entity_id: '{{ task.entity }}'

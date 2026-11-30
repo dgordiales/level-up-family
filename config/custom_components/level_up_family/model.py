@@ -267,9 +267,14 @@ def new_player_files(templates, player, defaults, weekly):
     package = label(package, key, player['name'])
     added = []
     occupied = {t['id'] for t in defaults['tasks']}
+    if len(occupied) != len(defaults['tasks']) or len({t['entity'] for t in defaults['tasks']}) != len(defaults['tasks']):
+        raise ValueError('El catálogo contiene identidades o entidades de progreso duplicadas.')
+    next_number = max([int(m.group(1)) for key in occupied
+                       if (m := re.fullmatch(r'task([0-9]+)', key))] or [0]) + 1
     for index, task in enumerate((t for t in templates['defaults']['tasks'] if t['player'] == 'player2'), 1):
         item = transform(task, lambda s: s.replace('player2', key))
-        item['id'] = f'task{(int(key[6:]) - 1) * 10 + index:02}'
+        item['id'] = f'task{next_number:02}'
+        next_number += 1
         if item['id'] in occupied:
             raise ValueError('Los espacios de tareas ya existen. No se sobrescribirá su progreso.')
         # Parents explicitly schedule the new child's tasks after adding them.
@@ -277,6 +282,7 @@ def new_player_files(templates, player, defaults, weekly):
         added.append(item)
     defaults = deepcopy(defaults)
     defaults['tasks'].extend(added)
+    defaults['revision'] = defaults.get('revision', 0) + 1
     weekly = deepcopy(weekly)
     extra = transform(templates['weekly']['automation'][2:4], lambda s: s.replace('player2', key))
     for automation in extra:

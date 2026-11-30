@@ -1,0 +1,48 @@
+create_task:
+  name: Añadir una tarea
+  description: Añade una tarea independiente sin sustituir las actuales. Empieza a contar hoy.
+  fields:
+    operation:
+      default: create
+      selector:
+        select:
+          options: [create, preview]
+    request_id:
+      required: true
+      description: UUID del intento; se conserva al reintentar para no duplicar tareas.
+      selector:
+        text:
+    expected_revision:
+      required: true
+      description: Revisión de sensor.luf_task_defaults, o 0 si no tiene revisión.
+      selector:
+        number:
+          min: 0
+          mode: box
+    player_id:
+      required: true
+      selector:
+        text:
+    name:
+      required: true
+      selector:
+        text:
+    xp:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    days:
+      required: true
+      description: Máscara de días (lunes=1, martes=2, ..., domingo=64).
+      selector:
+        number:
+          min: 0
+          max: 127
+          mode: box
+    once:
+      required: true
+      selector:
+        boolean:

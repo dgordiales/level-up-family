@@ -54,6 +54,7 @@ class FamilyManager:
              'revision': self.registry['revision'], 'players': public_players(self.registry),
              'active_ids': [p['id'] for p in self.registry['players'] if p['active']],
              'busy': self.busy, 'error': self.error,
+             'task_pending': hasattr(self, 'tasks') and self.tasks.pending_file.exists(),
              'restart_pending': self.pending_file.exists()})
 
     def snapshot(self):
@@ -200,6 +201,8 @@ class FamilyManager:
 
     async def manage(self, call):
         async with self.lock:
+            if hasattr(self, 'tasks') and self.tasks.pending_file.exists():
+                raise HomeAssistantError('Hay un alta de tarea pendiente de recuperación.')
             if self.pending_file.exists():
                 raise HomeAssistantError('Hay un alta pendiente de reinicio o recuperación. No se harán más cambios.')
             operation = call.data['operation']
@@ -291,6 +294,8 @@ class FamilyManager:
 
     async def started(self, event=None):
         try:
+            if hasattr(self, 'tasks'):
+                await self.tasks.recover()
             if hasattr(self, 'history'):
                 await self.history.recover()
             if self.pending_file.exists():
@@ -334,5 +339,7 @@ async def async_setup(hass, config):
                                  schema=goal_schema, supports_response=SupportsResponse.ONLY)
     from .history import register_history
     manager.history = register_history(manager, vol)
+    from .tasks import register_tasks
+    manager.tasks = register_tasks(manager, vol)
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, manager.started)
     return True

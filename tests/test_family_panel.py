@@ -48,6 +48,17 @@ class FamilyPanelTests(unittest.TestCase):
         self.assertFalse(added['players'][1]['active'])
         self.assertEqual(added['revision'], 2)
 
+    def test_add_child_allocates_after_extra_task_ids_without_overwriting_catalog(self):
+        defaults=deepcopy(self.templates['defaults'])
+        extra=dict(defaults['tasks'][0],id='task21',entity='input_number.luf_player1_task21_week')
+        defaults['tasks'].append(extra)
+        defaults['revision']=1
+        registry=model.change(self.registry,'add',0,name='Third')
+        _,after,_=model.new_player_files(self.templates,registry['players'][-1],defaults,self.templates['weekly'])
+        self.assertEqual(after['tasks'][:21],defaults['tasks'])
+        self.assertEqual([t['id'] for t in after['tasks'][21:]],[f'task{i}' for i in range(22,32)])
+        self.assertEqual(after['revision'],2)
+
     def test_last_active_child_cannot_be_retired(self):
         after = model.change(self.registry, 'retire', 0, 'player1')
         with self.assertRaises(ValueError):
@@ -123,7 +134,7 @@ class FamilyPanelTests(unittest.TestCase):
         self.assertEqual(automations['automation'][:4], weekly['automation'])
         self.assertEqual(len(automations['automation']), 6)
 
-    def test_new_child_refuses_colliding_task_slots(self):
+    def test_new_child_refuses_duplicate_progress_entities(self):
         registry = model.change(self.registry, 'add', 0, name='Tres')
         defaults = deepcopy(self.templates['defaults'])
         defaults['tasks'].append(dict(defaults['tasks'][0], id='task21'))

@@ -250,13 +250,22 @@
         this.select.value=this.selected||'';
       }
       const task=(all||[]).find(t=>t.id===this.selected);
-      if(task && (!this.loaded || (!this.dirty && this.loaded.revision!==task.revision)))this.loadTask(task);
-      const locked=Boolean(task && task.progress!==0);
-      for(const field of this.ruleFields)field.disabled=locked || this._busy || !task;
-      this.taskName.disabled=this._busy||!task;
-      this.save.disabled=this._busy||!task||all===null;
+      if(!this.creating && task && (!this.loaded || (!this.dirty && this.loaded.revision!==task.revision)))this.loadTask(task);
+      const locked=Boolean(!this.creating && task && task.progress!==0);
+      const family=this._hass.states['sensor.luf_family']?.attributes;
+      const busy=Boolean(this._busy || family?.busy || family?.restart_pending || cleanState(this._hass,'input_boolean.luf_maintenance')==='on');
+      const available=Boolean(this.creating || task);
+      this.select.disabled=busy || this.creating;
+      this.newTask.disabled=busy || all===null || !this._hass.services?.level_up_family?.create_task;
+      this.discard.disabled=busy;
+      this.save.textContent=this.creating?'Crear tarea':'Guardar tarea';
+      this.creationHint.hidden=!this.creating;
+      for(const field of this.ruleFields)field.disabled=locked || busy || !available;
+      this.taskName.disabled=busy||!available;
+      const recovering=Boolean(this.creating && family?.task_pending && !this._busy && !family?.busy);
+      this.save.disabled=(!recovering && (busy||all===null))||!available||(this.creating && !this._hass.services?.level_up_family?.create_task);
       this.lock.hidden=!locked;
-      this.availability.textContent=all===null?'El catálogo se está cargando.':'';
+      this.availability.textContent=all===null?'El catálogo se está cargando.':(!this._hass.services?.level_up_family?.create_task?'El alta de tareas requiere actualizar la integración Level Up Family.':'');
       for(const [player,form] of Object.entries(this.rewardForms)){
         const value=cleanState(this._hass,this.config.rewards[player]);
         if(!form.dirty){form.input.value=value;form.expected=value;}
@@ -265,8 +274,11 @@
     build(){
       const card=this.shell(),body=node('div',undefined,'body');card.append(body);
       body.append(node('h2','Tareas y recompensas'));
-      body.append(node('p','Cambia el nombre, la dificultad y los días de las tareas. Los XP, días y jugador solo se pueden cambiar si esa tarea no tiene progreso esta semana.','hint'));
+      body.append(node('p','Añade nuevas tareas o edita las existentes. Los XP, días y jugador solo se pueden cambiar si esa tarea no tiene progreso esta semana.','hint'));
       this.availability=node('p','','hint');body.append(this.availability);
+      const addActions=node('div',undefined,'actions');this.newTask=node('button','Nueva tarea');this.newTask.type='button';
+      this.newTask.addEventListener('click',()=>this.beginTask());addActions.append(this.newTask);body.append(addActions);
+      this.creationHint=node('p','La nueva tarea se añade sin sustituir ninguna. Empieza a contar hoy; los días anteriores conservan sus resultados.','hint');this.creationHint.hidden=true;body.append(this.creationHint);
       const [choose,select]=textField('Tarea','select');this.select=select;body.append(choose);
       select.addEventListener('change',()=>{
         if(this.dirty){select.value=this.selected;this.message('Guarda o descarta los cambios antes de seleccionar otra tarea.',true);return;}
@@ -290,7 +302,7 @@
       diff.addEventListener('change',()=>{if(diff.value!=='custom')xp.value=diff.value;this.dirty=true;});
       xp.addEventListener('input',()=>{diff.value=difficulty(xp.value);});
       const actions=node('div',undefined,'actions');this.save=node('button','Guardar tarea');this.save.type='button';this.save.addEventListener('click',()=>this.saveTask());
-      const discard=node('button','Descartar cambios','secondary');discard.type='button';discard.addEventListener('click',()=>{this.dirty=false;for(const f of Object.values(this.rewardForms||{}))f.dirty=false;this.loaded=null;this.message('');this.render();});actions.append(this.save,discard);body.append(actions);
+      const discard=node('button','Descartar cambios','secondary');this.discard=discard;discard.type='button';discard.addEventListener('click',()=>{this.creating=false;this.creationRequest=null;this.dirty=false;for(const f of Object.values(this.rewardForms||{}))f.dirty=false;this.loaded=null;this.message('');this.render();});actions.append(this.save,discard);body.append(actions);
       this.status=node('p','','message');this.status.setAttribute('role','status');body.append(this.status);
       body.append(node('h3','Recompensa semanal de cada jugador'),node('p','Describe el premio que recibirá cada uno al alcanzar su objetivo semanal.','hint'));
       this.rewardForms={};
@@ -309,15 +321,36 @@
     }
     loadTask(task){
       this.loaded={...task};this.taskName.value=task.name;this.playerInput.value=task.player;this.xp.value=task.xp;this.diff.value=difficulty(task.xp);
-      this.once.checked=Boolean(task.once);this.dayInputs.forEach((input,i)=>{input.checked=Boolean(task.days&(1<<i));});this.dirty=false;
+      this.once.checked=Boolean(task.once);this.dayInputs.forEach((input,i)=>{input.checked=Boolean((task.configured_days??task.days)&(1<<i));});this.dirty=false;
+    }
+    beginTask(){
+      if(this._busy || this.newTask.disabled)return;
+      if(this.dirty){this.message('Guarda o descarta los cambios antes de añadir una tarea.',true);return;}
+      this.creating=true;this.loaded=null;this.creationRequest=crypto.randomUUID();
+      this.creationRevision=this._hass.states['sensor.luf_task_defaults']?.attributes?.revision??0;
+      this.taskName.value='';this.playerInput.value=Object.keys(this.config.players)[0]||'';
+      this.xp.value=15;this.diff.value='15';this.once.checked=false;
+      this.dayInputs.forEach(input=>{input.checked=false;});this.dirty=false;this.message('');this.render();this.taskName.focus();
     }
     async saveTask(){
-      if(this._busy||!this.loaded)return;
+      if(this._busy||this.save.disabled||(!this.creating&&!this.loaded))return;
       const xp=Number(this.xp.value),name=this.taskName.value.trim();
       if(!name||name.length>80||this.xp.value===''||!Number.isInteger(xp)||xp<0||xp>100){this.message('Escribe un nombre y un número entero de XP entre 0 y 100.',true);return;}
-      const payload={task_id:this.selected,name,player:this.playerInput.value,xp,days:this.dayInputs.reduce((mask,input,i)=>mask|(input.checked?1<<i:0),0),once:this.once.checked,expected:this.loaded.revision};
+      const payload={name,player:this.playerInput.value,xp,days:this.dayInputs.reduce((mask,input,i)=>mask|(input.checked?1<<i:0),0),once:this.once.checked};
       this._busy=true;this.message('Guardando…');this.render();
-      try{await this.service('luf_configurar_tarea',payload);this.dirty=false;this.loaded=null;this.message('Tarea guardada.');}
+      try{
+        if(this.creating){
+          const result=await this._hass.callWS({type:'call_service',domain:'level_up_family',service:'create_task',return_response:true,
+            service_data:{operation:'create',request_id:this.creationRequest,expected_revision:this.creationRevision,
+              player_id:payload.player,name,xp,days:payload.days,once:payload.once}});
+          const reply=result?.response||result;if(!reply?.ok)throw Error(reply?.error||'No se ha podido crear la tarea.');
+          this.selected=reply.task_id;this.creating=false;this.creationRequest=null;this.optionsSignature=null;
+          this.message('Tarea añadida. Las tareas existentes se conservan.');
+        }else{
+          await this.service('luf_configurar_tarea',{...payload,task_id:this.selected,expected:this.loaded.revision});this.message('Tarea guardada.');
+        }
+        this.dirty=false;this.loaded=null;
+      }
       catch(error){this.message(error.message||'No se ha podido guardar la tarea.',true);}
       finally{this._busy=false;this.render();}
     }
